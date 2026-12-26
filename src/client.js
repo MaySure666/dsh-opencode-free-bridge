@@ -45,7 +45,7 @@ export function settingsPageModel(state) {
         rows: [
           { label: '当前模式', value: state?.mode === 'official' ? 'OpenCode 账号（官方）' : describeState(state) },
           { label: '传输方式', value: state?.bridge?.transport || 'disabled' },
-          { label: 'provider 路由', value: (state?.providers || []).map((p) => `${p.id} (${p.label})`).join('、') || 'opencode-free、opencode-account' },
+          { label: 'provider 路由', value: (state?.providers || []).map((p) => `${p.id} (${p.label})`).join('、') || 'opencode' },
           { label: '需要安装 OpenCode CLI', value: '否' },
           { label: '凭据', value: describeState(state) },
         ],

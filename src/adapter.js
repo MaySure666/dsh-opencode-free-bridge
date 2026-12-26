@@ -316,7 +316,7 @@ export class OpenCodeLlmAdapter {
   providerInfo(provider) {
     return {
       id: provider,
-      name: provider === this.cfg.accountRoute ? 'OpenCode 账号' : 'OpenCode 免费',
+      name: 'OpenCode',
     }
   }
 
@@ -331,7 +331,7 @@ export class OpenCodeLlmAdapter {
     }
   }
 
-  async listModels(provider = this.cfg.freeRoute) {
+  async listModels(provider = this.cfg.route || this.cfg.freeRoute) {
     const models = await this.catalog.refresh().catch(() => this.catalog.list())
     const seen = new Set()
     const out = []
@@ -378,10 +378,10 @@ export class OpenCodeLlmAdapter {
   }
 
   async *stream(options) {
-    const provider = options.provider || this.cfg.freeRoute
+    const provider = options.provider || this.cfg.route || this.cfg.freeRoute
     const model = options.model
     const sessionKey = options.sessionId || options.conversationId || 'default'
-    const isFree = provider === this.cfg.freeRoute
+    const isFree = true // 合并渠道：是否走匿名免费线协议由候选凭据类型决定
     const modelRow = this.catalog.find(model)
     const candidates = await this._candidates(provider, model)
     let firstError = null
@@ -396,7 +396,9 @@ export class OpenCodeLlmAdapter {
         this.exitPool?.report(candidate.exit, { ok: false, status: err.status, retryAfter: err.retryAfter, code })
         this.credentialPool?.report(candidate.credential, { ok: false, status: err.status, retryAfter: err.retryAfter })
         this.probe?.record(model, err.status, err.message, err.retryAfter)
-        if (['QUOTA', 'RATE_LIMIT', 'FINGERPRINT_REJECTED', 'REGION_BLOCKED', 'MODEL_DEPRECATED', 'UPGRADE_REQUIRED', 'TRANSPORT'].includes(code)) {
+        const retryable = ['QUOTA', 'RATE_LIMIT', 'FINGERPRINT_REJECTED', 'REGION_BLOCKED', 'MODEL_DEPRECATED', 'UPGRADE_REQUIRED', 'TRANSPORT'].includes(code)
+          || (code === 'AUTH' && candidate.credential?.kind === 'anonymous')
+        if (retryable) {
           this.onQuotaError?.({ model, provider, status: err.status, retryAfter: err.retryAfter, code })
           continue
         }
@@ -412,8 +414,8 @@ export class OpenCodeLlmAdapter {
     const exits = this.exitPool ? this.exitPool.candidates(`${provider}:${model}`) : [{ id: 'direct|static', url: 'direct', pool: false, stack: 'direct' }]
     const allowAnonymous = this.cfg.mode === 'free-lane' || this.cfg.mode === 'dual'
     const creds = this.credentialPool
-      ? this.credentialPool.candidates(model, { anonymousAllowed: allowAnonymous && provider === this.cfg.freeRoute })
-      : [{ kind: provider === this.cfg.freeRoute && allowAnonymous ? 'anonymous' : 'oauth', tier: 'free', label: 'fallback', token: null }]
+      ? this.credentialPool.candidates(model, { anonymousAllowed: allowAnonymous })
+      : [{ kind: allowAnonymous ? 'anonymous' : 'oauth', tier: 'free', label: 'fallback', token: allowAnonymous ? 'public' : null }]
     for (let i = 0; i < maxAttempts; i++) {
       const exit = exits[i % exits.length]
       const credential = creds[Math.min(i, creds.length - 1)]
@@ -446,7 +448,7 @@ export class OpenCodeLlmAdapter {
     const auth = await this.authFor(provider)
     const token = candidate.credential.token || auth?.token
     const orgId = auth?.orgId || null
-    const useFreeLane = isFree && Boolean(this.freeBridge) && candidate.credential.kind === 'anonymous'
+    const useFreeLane = Boolean(this.freeBridge) && candidate.credential.kind === 'anonymous'
 
     let headers = {
       'content-type': 'application/json',
@@ -454,12 +456,12 @@ export class OpenCodeLlmAdapter {
       ...attributionHeaders(),
       ...(token ? { authorization: `Bearer ${token}` } : {}),
     }
-    if (isFree && this.cfg.sessionAffinity) {
-      headers['x-opencode-session'] = this._sessionId(sessionKey)
-    } else if (this.cfg.sessionAffinity && provider !== this.cfg.freeRoute) {
-      headers['x-opencode-session'] = sessionAffinityId(sessionKey)
+    if (this.cfg.sessionAffinity) {
+      headers['x-opencode-session'] = candidate.credential.kind === 'anonymous'
+        ? this._sessionId(sessionKey)
+        : sessionAffinityId(sessionKey)
     }
-    if (provider === this.cfg.accountRoute && orgId) headers['x-org-id'] = orgId
+    if (candidate.credential.kind === 'oauth' && orgId) headers['x-org-id'] = orgId
 
     let response
     try {

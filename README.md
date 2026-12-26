@@ -9,11 +9,10 @@
 安装并重启后，有**两个可见入口**：
 
 1. **模型选择器**（对话输入框上方的模型选择）：
-   - **OpenCode 免费**（provider id：`opencode-free`）—— 匿名 / 账号双通道免费模型
-   - **OpenCode 账号**（provider id：`opencode-account`）—— 设备码 OAuth 授权的账号模型
-2. **原生面板**：`会话详情 → 插件 → 模型列表`（或输入框上方「模型列表」胶囊、`oc-model-list` 动作），可直接查看 provider 分组、探测结果、出口健康度，并刷新/探测/切换模型。
+   - **OpenCode**（统一 provider id：`opencode`，`route` 可配置）—— 免费渠道与账户渠道合并后的单一分组：免费模型优先走匿名/免费线协议，额度受限或未授权时自动回落到已登录账户（OAuth）凭据。
+2. **原生面板与胶囊**：输入框上方「网页登录」胶囊可直接拉起设备码并**自动跳转浏览器打开 OpenCode 授权网页**（验证码同时复制到剪贴板）；面板里另有「打开 OpenCode 官网」直达按钮，以及模型刷新、可用性探测和登录状态查询。
 
-原理：DSH Go 的模型列表读取宿主 `ctx.llm.registerAdapter` 注册的 provider 路由；本包在 `cordis.patch.yml` 中声明 `dsh.bundle.patch`，宿主启动时自动加载 `lib/index.js` 并注册上述两条路由，因此 **DSH Go 原生版、DSH Go 网页模式、DSH 网页版/Desktop 共用同一份 provider 分组**。
+原理：DSH Go 的模型列表读取宿主 `ctx.llm.registerAdapter` 注册的 provider 路由；本包在 `cordis.patch.yml` 中声明 `dsh.bundle.patch`，宿主启动时自动加载 `lib/index.js` 并只注册一条合并路由 `opencode`，因此 **DSH Go 原生版、DSH Go 网页模式、DSH 网页版/Desktop 共用同一个 OpenCode provider 分组**，不再拆成免费/账号两栏。
 
 ## 二、GitHub 直装（无需构建授权）
 
@@ -87,7 +86,8 @@ bash scripts/upload-to-github.sh <your-name>/dsh-opencode-free-bridge --private 
         proxyStrategy: sticky      # sticky | round_robin
         proxyMaxAttempts: 3
         prefer: go                 # go | zen
-        fallbackChain: 'opencode-free/deepseek-v4.1-flash-free,opencode-account/deepseek-v4.1-flash'
+        route: opencode             # 免费与账户合并后的单一 provider id
+        fallbackChain: 'opencode/deepseek-v4.1-flash-free,opencode/deepseek-v4.1-flash'
         streamRecovery: true
         compactThinking: false
         deferAutoTitle: true

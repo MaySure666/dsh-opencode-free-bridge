@@ -22,8 +22,7 @@ const defaultConfig = {
   server: 'https://opencode.ai',
   catalogUrl: 'https://models.opencode.ai/api.json',
   modelsDevUrl: 'https://models.dev/api.json',
-  freeRoute: 'opencode-free',
-  accountRoute: 'opencode-account',
+  route: 'opencode',
   apiKeyEnv: 'OPENCODE_API_KEY',
   accessTokenEnv: 'OPENCODE_ACCESS_TOKEN',
   gatewayPort: 8787,
@@ -147,7 +146,7 @@ export async function createRuntime(rawConfig = {}, { logger = console } = {}) {
   }
 
   const authFor = async (provider) => {
-    if (provider === cfg.freeRoute && (cfg.mode === 'free-lane' || cfg.mode === 'dual') && !credentialPool.candidates(null, { anonymousAllowed: true }).length) {
+    if ((cfg.mode === 'free-lane' || cfg.mode === 'dual') && !credentialPool.candidates(null, { anonymousAllowed: true }).length && provider === cfg.route) {
       return { token: 'public', orgId: null }
     }
     const cred = await resolveCredential(ctxRef.current, cfg, { oauthStore: oauth })
@@ -181,7 +180,7 @@ export async function apply(ctx, config = {}) {
 
   // 注册 provider 路由（Cordis 会随当前 fiber 释放）
   if (ctx.llm?.registerAdapter) {
-    ctx.llm.registerAdapter([runtime.cfg.freeRoute, runtime.cfg.accountRoute], runtime.adapter)
+    ctx.llm.registerAdapter([runtime.cfg.route], runtime.adapter)
   } else {
     logger.warn?.('[opencode-free] ctx.llm.registerAdapter unavailable in this host context')
   }
@@ -261,8 +260,7 @@ export async function callApi(rt, ctx, path, method = 'GET', body = {}, url = ne
         mode: rt.cfg.mode,
         bridge: rt.bridgeInfo,
         providers: [
-          { id: rt.cfg.freeRoute, label: 'OpenCode 免费', models: rt.catalog.list().length },
-          { id: rt.cfg.accountRoute, label: 'OpenCode 账号', models: rt.catalog.list().length },
+          { id: rt.cfg.route, label: 'OpenCode', models: rt.catalog.list().length },
         ],
         models: rt.catalog.list(),
         groups,
@@ -331,7 +329,7 @@ export async function selfTest(rt) {
   push('mode', true, rt.cfg.mode)
   push('openCodeCliRequired', true, false)
   push('bridge', rt.bridgeInfo.transport !== 'disabled', rt.bridgeInfo.transport)
-  push('providerRoutes', true, `${rt.cfg.freeRoute}, ${rt.cfg.accountRoute}`)
+  push('providerRoutes', true, rt.cfg.route)
   push('exitPool', rt.exitPool.entries.length > 0, `${rt.exitPool.entries.length} exits`)
   try {
     const res = await fetch(`${rt.cfg.server}/inference/v1/models`, {

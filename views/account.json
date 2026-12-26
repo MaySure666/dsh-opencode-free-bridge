@@ -65,6 +65,10 @@
         {
           "label": "退出登录",
           "action": "logout"
+        },
+        {
+          "label": "打开 OpenCode 官网",
+          "action": "openWebsite"
         }
       ]
     }

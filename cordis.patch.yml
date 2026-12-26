@@ -6,8 +6,7 @@
         server: https://opencode.ai
         catalogUrl: https://models.opencode.ai/api.json
         modelsDevUrl: https://models.dev/api.json
-        freeRoute: opencode-free
-        accountRoute: opencode-account
+        route: opencode
         privacyFilter: zero-retention
         catalogTtlSeconds: 300
         activeProbes: false

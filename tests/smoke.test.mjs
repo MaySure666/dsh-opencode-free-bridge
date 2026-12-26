@@ -240,11 +240,11 @@ test('工具瘦身、思考精简、会话亲和、降级链与配置归一化',
   const cfg = normalizeConfig({ mode: 'unknown', privacyFilter: 'unknown' })
   assert.equal(cfg.mode, 'dual')
   assert.equal(cfg.privacyFilter, 'zero-retention')
-  const chain = parseChain('opencode-free/deepseek-v4.1-flash-free,opencode-account/deepseek-v4.1-flash')
+  const chain = parseChain('opencode/deepseek-v4.1-flash-free,opencode/deepseek-v4.1-flash')
   assert.equal(chain.length, 2)
   const router = new FallbackRouter({ cfg, catalog: { list: () => [] }, usage: { isCoolingDown: () => false } })
   assert.deepEqual(
-    router.nextCandidate({ provider: 'opencode-free', model: 'deepseek-v4.1-flash-free', code: 'QUOTA' }),
-    { provider: 'opencode-account', model: 'deepseek-v4.1-flash' },
+    router.nextCandidate({ provider: 'opencode', model: 'deepseek-v4.1-flash-free', code: 'QUOTA' }),
+    { provider: 'opencode', model: 'deepseek-v4.1-flash' },
   )
 })
