@@ -1,0 +1,38 @@
+{
+  "type": "stack",
+  "children": [
+    { "type": "text", "text": { "zh": "OpenCode 模型列表", "en": "OpenCode Models" }, "style": "title" },
+    { "type": "row", "children": [
+      { "type": "text", "text": { "zh": "模型分组", "en": "Providers" } },
+      { "type": "text", "text": "{{providers}}" }
+    ] },
+    { "type": "row", "children": [
+      { "type": "text", "text": { "zh": "免费模型", "en": "Free models" } },
+      { "type": "text", "text": "{{count}}" }
+    ] },
+    { "type": "row", "children": [
+      { "type": "text", "text": { "zh": "可用 / 限流 / 区域受限", "en": "Available / limited / region" } },
+      { "type": "text", "text": "{{probeSummary}}" }
+    ] },
+    { "type": "row", "children": [
+      { "type": "text", "text": { "zh": "出口", "en": "Exits" } },
+      { "type": "text", "text": "{{exits}}" }
+    ] },
+    { "type": "text", "text": "{{modelList}}", "style": "caption" },
+    {
+      "type": "button",
+      "label": { "zh": "刷新模型目录", "en": "Refresh models" },
+      "action": { "id": "refresh" }
+    },
+    {
+      "type": "button",
+      "label": { "zh": "探测模型可用性（消耗额度）", "en": "Probe availability (uses quota)" },
+      "action": { "id": "probe" }
+    },
+    {
+      "type": "button",
+      "label": { "zh": "轮换下一个模型", "en": "Swap next model" },
+      "action": { "id": "swap" }
+    }
+  ]
+}

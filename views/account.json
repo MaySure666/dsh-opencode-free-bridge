@@ -1,0 +1,33 @@
+{
+  "type": "stack",
+  "children": [
+    { "type": "text", "text": { "zh": "OpenCode 账号", "en": "OpenCode Account" }, "style": "title" },
+    { "type": "row", "children": [
+      { "type": "text", "text": { "zh": "当前账号", "en": "Signed in as" } },
+      { "type": "text", "text": "{{account}}" }
+    ] },
+    { "type": "row", "children": [
+      { "type": "text", "text": { "zh": "账号数", "en": "Accounts" } },
+      { "type": "text", "text": "{{count}}" }
+    ] },
+    { "type": "row", "children": [
+      { "type": "text", "text": { "zh": "设备码", "en": "Device code" } },
+      { "type": "text", "text": "{{code}}" }
+    ] },
+    {
+      "type": "button",
+      "label": { "zh": "设备码登录", "en": "Device sign-in" },
+      "action": { "id": "login" }
+    },
+    {
+      "type": "button",
+      "label": { "zh": "完成登录", "en": "Finish sign-in" },
+      "action": { "id": "poll" }
+    },
+    {
+      "type": "button",
+      "label": { "zh": "退出登录", "en": "Sign out" },
+      "action": { "id": "logout" }
+    }
+  ]
+}

@@ -1,0 +1,112 @@
+{
+  "name": "dsh-opencode-free-bridge",
+  "version": "1.0.0",
+  "description": "OpenCode free models in DeepSeek Harness (DSH Web, Desktop & DSH Go native) with dual-channel failover, proxy pool, live catalog and zero OpenCode CLI install",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.19.0",
+    "dsh": ">=0.2.1-rc.1 <0.4.0"
+  },
+  "main": "./lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./lib/client.js"
+  },
+  "files": [
+    "lib",
+    "views",
+    "data",
+    "cordis.patch.yml",
+    "README.md",
+    "LICENSE"
+  ],
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "dsh-go",
+    "deepseek-harness",
+    "opencode",
+    "opencode-zen",
+    "free-models",
+    "llm-adapter"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/opencode-free/dsh-opencode-free-bridge.git"
+  },
+  "homepage": "https://github.com/opencode-free/dsh-opencode-free-bridge#readme",
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "dshGo": {
+    "v": 1,
+    "minApp": "1.0.3",
+    "title": {
+      "zh": "OpenCode 免费模型",
+      "en": "OpenCode Free"
+    },
+    "summary": {
+      "zh": "在 DSH Go 模型列表中使用 OpenCode 免费模型，支持账号设备码登录、出口池轮换与自动降级",
+      "en": "OpenCode free models in the DSH Go model picker, with device-code sign-in, exit pool and dual-channel failover"
+    },
+    "icon": "spark",
+    "wants": ["message"],
+    "contributes": {
+      "composer.actions": [
+        {
+          "id": "oc-login",
+          "label": { "zh": "登录 OpenCode", "en": "Sign in" },
+          "icon": "key"
+        },
+        {
+          "id": "oc-model-list",
+          "label": { "zh": "模型列表", "en": "Models" },
+          "icon": "list"
+        },
+        {
+          "id": "oc-swap",
+          "label": { "zh": "切换模型", "en": "Swap model" },
+          "icon": "swap"
+        }
+      ],
+      "message.actions": [
+        {
+          "id": "oc-copy-usage",
+          "label": { "zh": "复制用量", "en": "Copy usage" },
+          "icon": "copy"
+        }
+      ],
+      "composer.strip": [
+        {
+          "id": "oc-quota",
+          "icon": "chart",
+          "text": "OpenCode 免费额度",
+          "panel": "oc-models"
+        }
+      ],
+      "panels": [
+        {
+          "id": "oc-models",
+          "title": { "zh": "模型列表", "en": "Models" },
+          "icon": "list",
+          "placement": ["session.tab", "features"]
+        },
+        {
+          "id": "oc-usage",
+          "title": { "zh": "免费额度与用量", "en": "Quota & Usage" },
+          "icon": "chart",
+          "placement": ["session.tab", "features"]
+        },
+        {
+          "id": "oc-account",
+          "title": { "zh": "OpenCode 账号", "en": "Account" },
+          "icon": "key",
+          "placement": ["features"]
+        }
+      ]
+    }
+  }
+}

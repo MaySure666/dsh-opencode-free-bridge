@@ -1,0 +1,26 @@
+- insert:
+    - id: opencode-free-bridge
+      name: dsh-opencode-free-bridge
+      config:
+        mode: dual
+        server: https://opencode.ai
+        catalogUrl: https://models.opencode.ai/api.json
+        modelsDevUrl: https://models.dev/api.json
+        freeRoute: opencode-free
+        accountRoute: opencode-account
+        privacyFilter: zero-retention
+        catalogTtlSeconds: 300
+        activeProbes: false
+        probeIntervalMinutes: 15
+        exposeRegionModels: false
+        firstEventTimeoutMs: 30000
+        streamIdleTimeoutMs: 300000
+        streamRecovery: true
+        compactThinking: false
+        deferAutoTitle: true
+        sessionAffinity: true
+        proxies:
+          - direct
+        proxyStrategy: sticky
+        proxyMaxAttempts: 3
+        prefer: go
