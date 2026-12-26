@@ -48,34 +48,36 @@
       "zh": "OpenCode 免费模型",
       "en": "OpenCode Free"
     },
-    "summary": {
-      "zh": "在 DSH Go 模型列表中使用 OpenCode 免费模型，支持账号设备码登录、出口池轮换与自动降级",
-      "en": "OpenCode free models in the DSH Go model picker, with device-code sign-in, exit pool and dual-channel failover"
-    },
-    "icon": "spark",
-    "wants": ["message"],
+    "icon": "sparkle",
+    "wants": [
+      "message"
+    ],
     "contributes": {
       "composer.actions": [
         {
           "id": "oc-login",
-          "label": { "zh": "登录 OpenCode", "en": "Sign in" },
-          "icon": "key"
+          "label": {
+            "zh": "授权登录",
+            "en": "Sign in"
+          },
+          "icon": "account"
         },
         {
           "id": "oc-model-list",
-          "label": { "zh": "模型列表", "en": "Models" },
+          "label": {
+            "zh": "模型列表",
+            "en": "Models"
+          },
           "icon": "list"
-        },
-        {
-          "id": "oc-swap",
-          "label": { "zh": "切换模型", "en": "Swap model" },
-          "icon": "swap"
         }
       ],
       "message.actions": [
         {
           "id": "oc-copy-usage",
-          "label": { "zh": "复制用量", "en": "Copy usage" },
+          "label": {
+            "zh": "复制用量",
+            "en": "Copy usage"
+          },
           "icon": "copy"
         }
       ],
@@ -90,21 +92,38 @@
       "panels": [
         {
           "id": "oc-models",
-          "title": { "zh": "模型列表", "en": "Models" },
+          "title": {
+            "zh": "模型列表",
+            "en": "Models"
+          },
           "icon": "list",
-          "placement": ["session.tab", "features"]
+          "placement": [
+            "session.tab",
+            "features"
+          ]
         },
         {
           "id": "oc-usage",
-          "title": { "zh": "免费额度与用量", "en": "Quota & Usage" },
+          "title": {
+            "zh": "免费额度与用量",
+            "en": "Quota & Usage"
+          },
           "icon": "chart",
-          "placement": ["session.tab", "features"]
+          "placement": [
+            "session.tab",
+            "features"
+          ]
         },
         {
           "id": "oc-account",
-          "title": { "zh": "OpenCode 账号", "en": "Account" },
-          "icon": "key",
-          "placement": ["features"]
+          "title": {
+            "zh": "OpenCode 账号",
+            "en": "Account"
+          },
+          "icon": "account",
+          "placement": [
+            "features"
+          ]
         }
       ]
     }

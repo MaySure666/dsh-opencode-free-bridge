@@ -4,26 +4,12 @@
 // 注意：DSH Go 模型列表本身来自宿主 ctx.llm 注册的 provider 路由，
 // 本文件额外提供「模型列表」原生面板，方便直接查看/探测/切换。
 
-import { readFile } from 'node:fs/promises'
+import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 
 const here = dirname(fileURLToPath(import.meta.url))
-const viewPath = (file) => readFile(join(here, '..', 'views', file), 'utf8').then(JSON.parse)
-
-const ENDPOINT = '/opencode-free'
-
-async function api(path, method = 'GET', body) {
-  const res = await fetch(`${ENDPOINT}/${path}`, {
-    method,
-    headers: body ? { 'content-type': 'application/json' } : undefined,
-    body: body ? JSON.stringify(body) : undefined,
-    signal: AbortSignal.timeout(8000),
-  })
-  const data = await res.json().catch(() => ({}))
-  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`)
-  return data
-}
+const viewPath = (file) => JSON.parse(readFileSync(join(here, '..', 'views', file), 'utf8'))
 
 function modelSummary(state) {
   const models = state?.models || []
@@ -31,12 +17,12 @@ function modelSummary(state) {
     + (models.length > 8 ? ` …(+${models.length - 8})` : '')
 }
 
-export async function attach(ctx, getRuntime) {
-  const [usageView, accountView, modelsView] = await Promise.all([
+export function attach(ctx, getRuntime, api) {
+  const [usageView, accountView, modelsView] = [
     viewPath('usage.json'),
     viewPath('account.json'),
     viewPath('models.json'),
-  ])
+  ]
 
   // composer.strip：输入框上方显示今日用量与冷却状态
   ctx.dshGo.strip('oc-quota', (scope, emit, caps) => {
@@ -177,7 +163,6 @@ export async function attach(ctx, getRuntime) {
   }))
 
   ctx.dshGo.on('oc-model-list', () => swapModel(getRuntime))
-  ctx.dshGo.on('oc-swap', () => swapModel(getRuntime))
 
   ctx.dshGo.on('oc-copy-usage', async () => {
     const s = await api('state')

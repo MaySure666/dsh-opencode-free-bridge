@@ -1,44 +1,128 @@
 {
   "type": "stack",
+  "title": "OpenCode 免费模型 · 用量",
   "children": [
-    { "type": "text", "text": { "zh": "OpenCode 免费模型 · 用量", "en": "OpenCode Free · Usage" }, "style": "title" },
-    { "type": "row", "children": [
-      { "type": "text", "text": { "zh": "模式", "en": "Mode" } },
-      { "type": "text", "text": "{{mode}}" }
-    ] },
-    { "type": "row", "children": [
-      { "type": "text", "text": { "zh": "线协议传输", "en": "Wire transport" } },
-      { "type": "text", "text": "{{bridge}}" }
-    ] },
-    { "type": "row", "children": [
-      { "type": "text", "text": { "zh": "请求数", "en": "Requests" } },
-      { "type": "text", "text": "{{requests}}" }
-    ] },
-    { "type": "row", "children": [
-      { "type": "text", "text": { "zh": "输入 token", "en": "Input tokens" } },
-      { "type": "text", "text": "{{inputTokens}}" }
-    ] },
-    { "type": "row", "children": [
-      { "type": "text", "text": { "zh": "输出 token", "en": "Output tokens" } },
-      { "type": "text", "text": "{{outputTokens}}" }
-    ] },
-    { "type": "row", "children": [
-      { "type": "text", "text": { "zh": "可用出口", "en": "Healthy exits" } },
-      { "type": "text", "text": "{{exits}}" }
-    ] },
-    { "type": "row", "children": [
-      { "type": "text", "text": { "zh": "冷却中", "en": "Cooling down" } },
-      { "type": "text", "text": "{{cooldowns}}" }
-    ] },
     {
-      "type": "button",
-      "label": { "zh": "刷新模型目录", "en": "Refresh models" },
-      "action": { "id": "refresh" }
+      "type": "text",
+      "text": "OpenCode 免费模型 · 用量"
     },
     {
-      "type": "button",
-      "label": { "zh": "运行自检", "en": "Run self-test" },
-      "action": { "id": "selftest" }
+      "type": "row",
+      "children": [
+        {
+          "type": "text",
+          "text": "模式"
+        },
+        {
+          "type": "text",
+          "text": {
+            "$": "data.mode"
+          }
+        }
+      ]
+    },
+    {
+      "type": "row",
+      "children": [
+        {
+          "type": "text",
+          "text": "线协议传输"
+        },
+        {
+          "type": "text",
+          "text": {
+            "$": "data.bridge"
+          }
+        }
+      ]
+    },
+    {
+      "type": "row",
+      "children": [
+        {
+          "type": "text",
+          "text": "请求数"
+        },
+        {
+          "type": "text",
+          "text": {
+            "$": "data.requests"
+          }
+        }
+      ]
+    },
+    {
+      "type": "row",
+      "children": [
+        {
+          "type": "text",
+          "text": "输入 token"
+        },
+        {
+          "type": "text",
+          "text": {
+            "$": "data.inputTokens"
+          }
+        }
+      ]
+    },
+    {
+      "type": "row",
+      "children": [
+        {
+          "type": "text",
+          "text": "输出 token"
+        },
+        {
+          "type": "text",
+          "text": {
+            "$": "data.outputTokens"
+          }
+        }
+      ]
+    },
+    {
+      "type": "row",
+      "children": [
+        {
+          "type": "text",
+          "text": "可用出口"
+        },
+        {
+          "type": "text",
+          "text": {
+            "$": "data.exits"
+          }
+        }
+      ]
+    },
+    {
+      "type": "row",
+      "children": [
+        {
+          "type": "text",
+          "text": "冷却中"
+        },
+        {
+          "type": "text",
+          "text": {
+            "$": "data.cooldowns"
+          }
+        }
+      ]
+    },
+    {
+      "type": "actions",
+      "items": [
+        {
+          "label": "刷新模型目录",
+          "action": "refresh"
+        },
+        {
+          "label": "运行自检",
+          "action": "selftest"
+        }
+      ]
     }
   ]
 }

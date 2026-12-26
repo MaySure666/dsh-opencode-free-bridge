@@ -295,9 +295,11 @@ export function needsStreamRecovery(chunks) {
 }
 
 export class OpenCodeLlmAdapter {
-  constructor({ cfg, endpointFor, authFor, catalog, usage, onQuotaError, freeBridge, exitPool, credentialPool, probe, BaseClass }) {
-    const Base = BaseClass || class {}
-    Object.setPrototypeOf(OpenCodeLlmAdapter.prototype, Base.prototype)
+  constructor(args) {
+    this._init(args)
+  }
+
+  _init({ cfg, endpointFor, authFor, catalog, usage, onQuotaError, freeBridge, exitPool, credentialPool, probe }) {
     this.cfg = cfg
     this.endpointFor = endpointFor
     this.authFor = authFor
@@ -309,29 +311,55 @@ export class OpenCodeLlmAdapter {
     this.credentialPool = credentialPool
     this.probe = probe
     this.sessions = new Map()
-    this.base = Base
   }
 
-  async listModels() {
+  providerInfo(provider) {
+    return {
+      id: provider,
+      name: provider === this.cfg.accountRoute ? 'OpenCode 账号' : 'OpenCode 免费',
+    }
+  }
+
+  providerRetryPolicy() {
+    return undefined
+  }
+
+  async prepareCall(provider, model, signal) {
+    return {
+      model: await this.resolveModel(provider, model, signal),
+      stream: (options) => this.stream(options),
+    }
+  }
+
+  async listModels(provider = this.cfg.freeRoute) {
     const models = await this.catalog.refresh().catch(() => this.catalog.list())
-    return models.map((m) => ({
-      id: m.id,
-      name: m.displayName || m.name,
-      context: m.context,
-      maxOutput: m.maxOutput,
-      reasoning: m.reasoning,
-      vision: m.vision,
-    }))
+    const seen = new Set()
+    const out = []
+    for (const m of models) {
+      const id = String(m.id || '')
+      if (!id || seen.has(id)) continue
+      seen.add(id)
+      out.push({
+        provider,
+        id,
+        name: m.displayName || m.name || id,
+      })
+    }
+    return out
   }
 
   async resolveModel(provider, model, signal) {
+    if (signal?.aborted) throw new Error('resolveModel aborted')
     await this.catalog.refresh({ signal: signal ? { signal } : undefined }).catch(() => {})
     const row = this.catalog.find(model)
+    const contextWindow = Number(row?.context) > 0 ? Math.floor(Number(row.context)) : 200_000
+    const defaultMaxTokens = Number(row?.maxOutput) > 0 ? Math.floor(Number(row.maxOutput)) : 32_768
     return {
       provider,
-      model: row?.id || model,
-      context: row?.context || 200_000,
-      maxOutput: row?.maxOutput || 32_768,
+      id: String(model),
+      name: row?.displayName || row?.name || String(model),
+      context: { contextWindow },
+      defaultMaxTokens,
     }
   }
 
@@ -582,10 +610,18 @@ export class OpenCodeLlmAdapter {
 }
 
 export function createAdapterClass(BaseClass) {
-  return class DshOpencodeFreeAdapter extends OpenCodeLlmAdapter {
+  const Base = typeof BaseClass === 'function' ? BaseClass : class {}
+  class DshOpencodeFreeAdapter extends Base {
     constructor(args) {
-      super({ ...args, BaseClass })
-      if (typeof BaseClass === 'function') BaseClass.call(this)
+      super()
+      this._init(args)
     }
   }
+  // 复制适配器方法（显式提供 providerInfo / prepareCall / resolveModel / listModels），
+  // 不依赖宿主 LlmAdapter 原型链，也绝不以 .call() 方式调用 ES 类构造器。
+  for (const key of Object.getOwnPropertyNames(OpenCodeLlmAdapter.prototype)) {
+    if (key === 'constructor') continue
+    Object.defineProperty(DshOpencodeFreeAdapter.prototype, key, Object.getOwnPropertyDescriptor(OpenCodeLlmAdapter.prototype, key))
+  }
+  return DshOpencodeFreeAdapter
 }

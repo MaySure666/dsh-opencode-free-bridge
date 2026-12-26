@@ -10,12 +10,14 @@ import { FreeLaneBridge, LocalOpenAiGateway } from './gateway.js'
 import { OpenCodeLlmAdapter, createAdapterClass } from './adapter.js'
 import { FallbackRouter } from './router.js'
 import { ExitPool, CredentialPool, loadProxyFile } from './pool.js'
+import { attach as attachDshGo } from './dshgo.js'
 import { ModelProbe, probePath } from './probe.js'
 
 export const name = 'opencode-free-bridge'
 export const inject = ['llm']
 
-export const Config = {
+// Cordis 要求 Config 实现 Standard Schema（~standard.validate），配置归一化交给 normalizeConfig
+const defaultConfig = {
   mode: 'dual',
   server: 'https://opencode.ai',
   catalogUrl: 'https://models.opencode.ai/api.json',
@@ -50,6 +52,19 @@ export const Config = {
   proxyMaxAttempts: 3,
   prefer: 'go',
   fallbackChain: '',
+}
+
+export const Config = {
+  '~standard': {
+    version: 1,
+    vendor: 'dsh-opencode-free-bridge',
+    validate(value) {
+      if (value !== undefined && (value === null || typeof value !== 'object' || Array.isArray(value))) {
+        return { issues: [{ message: 'config must be an object' }] }
+      }
+      return { value: normalizeConfig({ ...defaultConfig, ...(value ?? {}) }) }
+    },
+  },
 }
 
 const ctxRef = { current: null }
@@ -156,136 +171,151 @@ export async function createRuntime(rawConfig = {}, { logger = console } = {}) {
   return runtime
 }
 
-export function apply(ctx, config = {}) {
+export async function apply(ctx, config = {}) {
   ctxRef.current = ctx
-  bindDshLlmContracts()
+  // 先完成宿主契约绑定，再创建适配器，避免基类/错误类未就绪的竞态
+  await bindDshLlmContracts()
 
-  let runtime
-  const ready = (async () => {
-    runtime = await createRuntime(config)
-    // 关键：注册 provider 路由后，DSH 网页版 / Desktop / DSH Go 的模型列表都会出现
-    // "opencode-free"（OpenCode 免费）与 "opencode-account"（OpenCode 账号）两栏。
+  const runtime = await createRuntime(config)
+  const logger = console
+
+  // 注册 provider 路由（Cordis 会随当前 fiber 释放）
+  if (ctx.llm?.registerAdapter) {
     ctx.llm.registerAdapter([runtime.cfg.freeRoute, runtime.cfg.accountRoute], runtime.adapter)
-    ctx.emit?.('opencode-free/models-updated', runtime.catalog.list())
-    ctx.emit?.('opencode-free/ready', runtime.bridgeInfo)
+  } else {
+    logger.warn?.('[opencode-free] ctx.llm.registerAdapter unavailable in this host context')
+  }
+  ctx.emit?.('opencode-free/models-updated', runtime.catalog.list())
+  ctx.emit?.('opencode-free/ready', runtime.bridgeInfo)
 
-    const notify = () => ctx.emit?.('opencode-free/models-updated', runtime.catalog.list())
-    runtime.catalogTimer = setInterval(() => {
-      runtime.catalog.refresh({ force: true }).then(notify).catch(() => {})
-    }, Math.max(60, runtime.cfg.catalogTtlSeconds) * 1000)
-    if (runtime.cfg.activeProbes) {
-      runtime.probeTimer = setInterval(() => {
-        runtime.probe.probeAll(runtime.catalog.list(), { onUpdate: notify }).catch(() => {})
-      }, runtime.cfg.probeIntervalMinutes * 60_000)
-    }
-    return runtime
-  })()
+  const notify = () => ctx.emit?.('opencode-free/models-updated', runtime.catalog.list())
+  runtime.catalogTimer = setInterval(() => {
+    runtime.catalog.refresh({ force: true }).then(notify).catch(() => {})
+  }, Math.max(60, runtime.cfg.catalogTtlSeconds) * 1000)
+  runtime.catalogTimer.unref?.()
+  if (runtime.cfg.activeProbes) {
+    runtime.probeTimer = setInterval(() => {
+      runtime.probe.probeAll(runtime.catalog.list(), { onUpdate: notify }).catch(() => {})
+    }, runtime.cfg.probeIntervalMinutes * 60_000)
+    runtime.probeTimer.unref?.()
+  }
 
-  ctx.on('agent/request', async (request, next) => {
-    const rt = await ready
-    if (rt.usage.isCoolingDown(request.provider, request.model)) {
-      const alt = rt.router.nextCandidate({ provider: request.provider, model: request.model, code: 'QUOTA' })
-      if (alt) { request.provider = alt.provider; request.model = alt.model }
+  // 注意：DSH 0.3 的 agent/request waterfall 不允许在此修改 provider/model，
+  // 降级与跨渠道重试由适配器内部 FallbackRouter / stream 完成，不再拦截所有模型请求。
+
+  const handle = async (req, res) => {
+    const url = new URL(req.url, 'http://127.0.0.1')
+    const path = url.pathname.replace(/^\/opencode-free\/?/, '')
+    const json = (code, obj) => {
+      res.writeHead(code, { 'content-type': 'application/json; charset=utf-8' })
+      res.end(JSON.stringify(obj))
     }
-    // 自动标题延后：避免主回复生成时并发请求上游标题模型被拒。
-    if (runtime?.cfg.deferAutoTitle && request.kind === 'title') {
-      request.defer = true
+    try {
+      const isWrite = req.method === 'POST' || req.method === 'PUT' || req.method === 'PATCH'
+      const body = isWrite ? await readBody(req) : {}
+      const result = await callApi(runtime, ctx, path, req.method, body, url)
+      return json(200, result)
+    } catch (err) {
+      return json(err.statusCode || 500, { error: err.message, code: err.code || 'PLUGIN_ERROR' })
     }
-    if (typeof next === 'function') return await next(request)
+  }
+
+  try {
+    const webServer = typeof ctx.get === 'function' ? ctx.get('webServer', false) : ctx.webServer
+    if (webServer?.register) {
+      ctx.effect(() => webServer.register({ kind: 'prefix', path: '/opencode-free', handler: handle }))
+    } else {
+      for (const key of ['router', 'http']) {
+        const r = typeof ctx.get === 'function' ? ctx.get(key, false) : ctx[key]
+        if (r?.get || r?.all) {
+          r.get?.('/opencode-free/*', handle)
+          r.post?.('/opencode-free/*', handle)
+          break
+        }
+      }
+    }
+  } catch (err) {
+    logger.warn?.('[opencode-free] HTTP route registration skipped:', err.message)
+  }
+
+  // 原生面板/胶囊回调：同步注册，且直接进程内调用运行时（不走本地 HTTP 相对路径 fetch）
+  ctx.inject?.(['dshGo'], (sub) => {
+    attachDshGo(sub, () => runtime, (p, method = 'GET', body) => callApi(runtime, sub, p, method, body))
   })
-
-  const registerRoutes = (router) => {
-    const handle = async (req, res) => {
-      const rt = await ready
-      const url = new URL(req.url, 'http://127.0.0.1')
-      const path = url.pathname.replace(/^\/opencode-free\/?/, '')
-      const json = (code, obj) => {
-        res.writeHead(code, { 'content-type': 'application/json; charset=utf-8' })
-        res.end(JSON.stringify(obj))
-      }
-      try {
-        if (path === 'state' && req.method === 'GET') {
-          const cred = await resolveCredential(ctx, rt.cfg, { oauthStore: rt.oauth })
-          const groups = rt.catalog.groupByAvailability(rt.probe)
-          return json(200, {
-            mode: rt.cfg.mode,
-            bridge: rt.bridgeInfo,
-            providers: [
-              { id: rt.cfg.freeRoute, label: 'OpenCode 免费', models: rt.catalog.list().length },
-              { id: rt.cfg.accountRoute, label: 'OpenCode 账号', models: rt.catalog.list().length },
-            ],
-            models: rt.catalog.list(),
-            groups,
-            probes: rt.probe.summary(),
-            exitPool: rt.exitPool.snapshot(),
-            credentialPool: rt.credentialPool.snapshot(),
-            credential: credentialStatus(cred),
-            accounts: rt.oauth.publicState(),
-            usage: rt.usage.summary(7),
-            delta: { configured: rt.usage.summary(1).totals.inputTokens, format: 'compact' },
-          })
-        }
-        if (path === 'login/start' && req.method === 'POST') {
-          return json(200, await rt.oauth.startDeviceLogin({ server: rt.cfg.server }))
-        }
-        if (path === 'login/poll' && req.method === 'POST') {
-          return json(200, await rt.oauth.pollDeviceLogin())
-        }
-        if (path === 'login/logout' && req.method === 'POST') {
-          await rt.oauth.revoke((await readBody(req)).accountId)
-          return json(200, rt.oauth.publicState())
-        }
-        if (path === 'account/switch' && req.method === 'POST') {
-          return json(200, await rt.oauth.switchAccount((await readBody(req)).accountId))
-        }
-        if (path === 'models/refresh' && req.method === 'POST') {
-          const models = await rt.catalog.refresh({ force: true })
-          ctx.emit?.('opencode-free/models-updated', models)
-          return json(200, { models })
-        }
-        if (path === 'models/probe' && req.method === 'POST') {
-          const summary = await rt.probe.probeAll(rt.catalog.list(), {
-            onUpdate: () => ctx.emit?.('opencode-free/models-updated', rt.catalog.list()),
-          })
-          return json(200, summary)
-        }
-        if (path === 'usage' && req.method === 'GET') {
-          return json(200, rt.usage.summary(Number(url.searchParams.get('days')) || 7))
-        }
-        if (path === 'selftest' && req.method === 'POST') {
-          return json(200, await selfTest(rt))
-        }
-        if (path === 'gateway/start' && req.method === 'POST') {
-          const token = await rt.localGateway.start()
-          return json(200, {
-            url: `http://${rt.cfg.gatewayHost}:${rt.cfg.gatewayPort + 1}/v1`,
-            token,
-            note: token ? '一次性明文 token，仅本次显示' : '使用环境变量中的 gateway token',
-          })
-        }
-        return json(404, { error: 'not-found' })
-      } catch (err) {
-        return json(500, { error: err.message, code: err.code || 'PLUGIN_ERROR' })
-      }
-    }
-    router.get?.('/opencode-free/*', handle)
-    router.post?.('/opencode-free/*', handle)
-    router.all?.('/opencode-free/*', handle)
-  }
-
-  for (const key of ['webServer', 'router', 'http']) {
-    if (ctx[key]) {
-      try { registerRoutes(ctx[key]); break } catch { /* 试下一个 */ }
-    }
-  }
-  ctx.inject?.(['dshGo'], (sub) => import('./dshgo.js').then((m) => m.attach(sub, () => runtime)))
 
   ctx.on('dispose', () => {
-    clearInterval(runtime?.catalogTimer)
-    clearInterval(runtime?.probeTimer)
-    runtime?.bridge?.stop()
-    runtime?.localGateway?.stop()
+    clearInterval(runtime.catalogTimer)
+    clearInterval(runtime.probeTimer)
+    try { runtime.bridge?.stop() } catch {}
+    try { runtime.localGateway?.stop() } catch {}
   })
+}
+
+export async function callApi(rt, ctx, path, method = 'GET', body = {}, url = new URL('http://localhost/')) {
+  switch (path) {
+    case 'state': {
+      if (method !== 'GET') break
+      const cred = await resolveCredential(ctxRef.current || ctx, rt.cfg, { oauthStore: rt.oauth })
+      const groups = rt.catalog.groupByAvailability(rt.probe)
+      return {
+        mode: rt.cfg.mode,
+        bridge: rt.bridgeInfo,
+        providers: [
+          { id: rt.cfg.freeRoute, label: 'OpenCode 免费', models: rt.catalog.list().length },
+          { id: rt.cfg.accountRoute, label: 'OpenCode 账号', models: rt.catalog.list().length },
+        ],
+        models: rt.catalog.list(),
+        groups,
+        probes: rt.probe.summary(),
+        exitPool: rt.exitPool.snapshot(),
+        credentialPool: rt.credentialPool.snapshot(),
+        credential: credentialStatus(cred),
+        accounts: rt.oauth.publicState(),
+        usage: rt.usage.summary(7),
+        delta: { configured: rt.usage.summary(1).totals.inputTokens, format: 'compact' },
+      }
+    }
+    case 'login/start':
+      if (method === 'POST') return await rt.oauth.startDeviceLogin({ server: rt.cfg.server })
+      break
+    case 'login/poll':
+      if (method === 'POST') return await rt.oauth.pollDeviceLogin()
+      break
+    case 'login/logout':
+      if (method === 'POST') { await rt.oauth.revoke(body?.accountId); return rt.oauth.publicState() }
+      break
+    case 'account/switch':
+      if (method === 'POST') return await rt.oauth.switchAccount(body?.accountId)
+      break
+    case 'models/refresh':
+      if (method === 'POST') {
+        const models = await rt.catalog.refresh({ force: true })
+        ctx.emit?.('opencode-free/models-updated', models)
+        return { models }
+      }
+      break
+    case 'models/probe':
+      if (method === 'POST') {
+        const summary = await rt.probe.probeAll(rt.catalog.list(), {
+          onUpdate: () => ctx.emit?.('opencode-free/models-updated', rt.catalog.list()),
+        })
+        return summary
+      }
+      break
+    case 'usage':
+      if (method === 'GET') return rt.usage.summary(Number(url.searchParams.get('days')) || 7)
+      break
+    case 'selftest':
+      if (method === 'POST') return await selfTest(rt)
+      break
+    case 'gateway/start':
+      if (method === 'POST') {
+        const token = await rt.localGateway.start()
+        return { url: `http://${rt.cfg.gatewayHost}:${rt.cfg.gatewayPort + 1}/v1`, token, note: token ? '一次性明文 token，仅本次显示' : '使用环境变量中的 gateway token' }
+      }
+      break
+  }
+  throw Object.assign(new Error('not-found'), { statusCode: 404 })
 }
 
 async function readBody(req) {
